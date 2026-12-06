@@ -1,0 +1,66 @@
+name: Build KheangMenu IPA (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "main.swift"
+      - "Info.plist"
+      - "logo.png"
+      - ".github/workflows/build.yml"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Prepare icons from logo
+        run: |
+          set -e
+          sips -z 1024 1024 logo.png --out Icon-1024.png
+          sips -z 180 180 logo.png --out Icon-180.png
+          sips -z 120 120 logo.png --out Icon-120.png
+          ls -la Icon-*.png
+
+      - name: Compile app (unsigned)
+        run: |
+          set -e
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK: $SDK_PATH"
+          xcrun --sdk iphoneos swiftc \
+            -O \
+            -parse-as-library \
+            -target arm64-apple-ios15.0 \
+            -sdk "$SDK_PATH" \
+            -framework UIKit \
+            -framework Foundation \
+            main.swift \
+            -o KheangMenu
+          file KheangMenu
+
+      - name: Assemble .app bundle
+        run: |
+          set -e
+          mkdir -p Payload/KheangMenu.app
+          cp KheangMenu Payload/KheangMenu.app/KheangMenu
+          cp Info.plist Payload/KheangMenu.app/Info.plist
+          cp logo.png Payload/KheangMenu.app/logo.png
+          cp Icon-1024.png Icon-180.png Icon-120.png Payload/KheangMenu.app/
+          chmod +x Payload/KheangMenu.app/KheangMenu
+          ls -la Payload/KheangMenu.app
+
+      - name: Package IPA
+        run: |
+          set -e
+          zip -qry KheangMenu.ipa Payload
+          ls -la KheangMenu.ipa
+          unzip -l KheangMenu.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: KheangMenu-IPA
+          path: KheangMenu.ipa
+          retention-days: 30
